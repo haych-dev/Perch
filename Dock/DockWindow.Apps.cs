@@ -87,6 +87,8 @@ public sealed partial class DockWindow
         {
             if (_dragged || _pressSlot != slot) return;
             _pressSlot = null;
+            e.Handled = true;
+            if (_editing) return; // in edit mode a click doesn't launch or switch
             HidePreview();
             bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
             if (icon.Running && !shift) WindowTracker.Instance.Toggle(icon.Group!);
@@ -160,84 +162,7 @@ public sealed partial class DockWindow
 
     // ───────────────────────── Drag and drop ─────────────────────────
 
-    void MaybeStartDrag(Slot slot, MouseEventArgs e)
-    {
-        if (_pressSlot != slot || e.LeftButton != MouseButtonState.Pressed || _dragging) return;
-        var p = e.GetPosition(this);
-        if (Math.Abs(p.X - _pressPoint.X) < 8 && Math.Abs(p.Y - _pressPoint.Y) < 8) return;
-        if (Settings.Current.Locked)
-        {
-            // Say why nothing moves, instead of silently ignoring the drag.
-            _dragged = true; // so releasing doesn't count as a click
-            _hover = slot;
-            _labelText.Text = "The dock is locked. Right-click the dock and untick Lock dock to move things.";
-            _label.Visibility = Visibility.Visible;
-            PlaceLabel();
-            return;
-        }
-        if (slot.App != null && slot.App.Pin == null && slot.App.Group == null) return;
-        _dragged = true;
-        _dragging = true;
-        HidePreview();
-        CloseCard();
-        _label.Visibility = Visibility.Collapsed;
-        slot.Opacity = 0.45;
-        slot.ReleaseMouseCapture(); // drag and drop takes over the pointer from here
-        _root.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); // catch drops anywhere on the strip
-        try { DragDrop.DoDragDrop(slot, new DataObject("perch/slot", slot), DragDropEffects.Move); }
-        finally
-        {
-            _root.Background = null;
-            slot.Opacity = 1;
-            _dragging = false;
-            _pressSlot = null;
-        }
-    }
-
-    void OnDragOver(object sender, DragEventArgs e)
-    {
-        if (e.Data.GetDataPresent("perch/slot")) e.Effects = DragDropEffects.Move;
-        else if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effects = DragDropEffects.Link;
-        else e.Effects = DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    void OnDrop(object sender, DragEventArgs e)
-    {
-        e.Handled = true;
-        if (e.Data.GetData("perch/slot") is Slot slot)
-        {
-            if (slot.App != null) DropApp(slot, e);
-            else DropWidget(slot, e);
-            return;
-        }
-        // Files, folders and shortcuts dropped on the dock get pinned.
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
-        {
-            foreach (var f in files)
-                if (Apps.FromFile(f) is { } pin) Apps.Pin(pin);
-        }
-    }
-
-    void DropWidget(Slot slot, DragEventArgs e)
-    {
-        int from = _items.Children.IndexOf(slot);
-        if (from < 0) return;
-        double x = e.GetPosition(_items).X;
-        int to = 0;
-        foreach (UIElement child in _items.Children)
-        {
-            if (child == slot) continue;
-            var fe = (FrameworkElement)child;
-            double c = fe.TranslatePoint(new Point(fe.ActualWidth / 2, 0), _items).X;
-            if (c < x) to++;
-        }
-        var ids = _itemIds.ToList();
-        var id = ids[from];
-        ids.RemoveAt(from);
-        ids.Insert(Math.Clamp(to, 0, ids.Count), id);
-        Settings.Update(s => s.Items = ids, rebuild: true);
-    }
+    // Dragging tiles and widgets lives in DockWindow.Edit.cs.
 
     void DropApp(Slot slot, DragEventArgs e)
     {

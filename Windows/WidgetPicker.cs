@@ -38,8 +38,11 @@ public sealed class WidgetPicker : PerchWindow
         _page.Children.Clear();
         var title = Ui.Text("Widgets", 26, FontWeights.SemiBold);
         title.FontFamily = (FontFamily)Application.Current.Resources["F.Display"];
-        _page.Children.Add(title);
-        _page.Children.Add(Ui.Wrap(Ui.Dim("Switch a widget on to add it to the dock. Drag tiles on the dock to reorder them, or right-click one to remove it.", 12.5)));
+        var edit = Ui.Button("Edit dock", () => { Close(); Dock.DockWindow.Current?.EnterEditMode(); }, "Primary");
+        _page.Children.Add(Ui.Line(title, edit));
+        var hint = Ui.Wrap(Ui.Dim("Switch a widget on to add it to the dock. Edit dock shows every widget live above the dock: drag them on, drag tiles off, and drag them into order.", 12.5));
+        hint.Margin = new Thickness(0, 4, 0, 0);
+        _page.Children.Add(hint);
         var search = Ui.Field(out var box, _filter, "Search widgets");
         search.Margin = new Thickness(0, 14, 0, 0);
         box.TextChanged += (_, _) => { _filter = box.Text; Fill(); };
@@ -76,6 +79,8 @@ public sealed class WidgetPicker : PerchWindow
             _list.Children.Add(Section(cat.ToUpperInvariant()));
             _list.Children.Add(Group(rows.ToArray()));
         }
+        // These were only made for their names and descriptions; some subscribe to services when created.
+        foreach (var w in all) { try { w.Detach(); } catch { } }
     }
 
     static UIElement RowText(string name, string desc, string glyph) =>

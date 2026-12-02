@@ -11,11 +11,12 @@ A dock for Windows 10 and 11 that replaces the taskbar: your pinned and open app
 - Right-click an app to switch to one of its windows, pin or unpin it, open its file location, close its windows, or end the task.
 - Icons magnify as the pointer passes over them, and names show on hover.
 - Drag tiles to reorder them. Drop files or shortcuts on the dock to pin them, drop files on an app to open them with it, or drop files on the Recycle Bin.
+- **Edit dock** (right-click the dock): the tiles wiggle and a gallery of every widget, drawn live, opens above the dock. Drag a widget onto the dock (or click it) to add it, drag a tile up off the dock (or click its ✕) to remove it, and drag tiles along the dock to reorder them. It works while the dock is locked; click **Done** or press Esc when you're finished.
 - Hides the Windows taskbar while it runs and puts it back when Perch quits. The Windows key still opens Start.
 - Reserves its own strip of the screen so maximised windows stop above it, or auto-hides and slides in when the pointer touches the screen edge.
 - Steps aside for full-screen games and videos.
 
-**Widgets** (right-click the dock and choose *Widgets…*)
+**Widgets** (right-click the dock and choose *Edit dock*, or *Widgets…* for a list with switches)
 
 | Group | Widgets |
 | --- | --- |

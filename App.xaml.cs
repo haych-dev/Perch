@@ -84,6 +84,11 @@ public partial class App : Application
 
         _dock = new DockWindow();
         _dock.Start();
+#if DEBUG
+        // For checking edit mode: PERCH_EDIT_ON_START=1 opens it as soon as the dock is up.
+        if (Environment.GetEnvironmentVariable("PERCH_EDIT_ON_START") == "1")
+            Dispatcher.BeginInvoke(_dock.EnterEditMode, DispatcherPriority.ApplicationIdle);
+#endif
 
         // "New wallpaper every day": checked shortly after start and then every 15 minutes.
         var wallpaperTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };

@@ -123,6 +123,9 @@ public sealed partial class DockWindow : Window, IDockHost
         _root.AllowDrop = true;
         _root.DragOver += OnDragOver;
         _root.Drop += OnDrop;
+        _root.DragLeave += OnDragLeave;
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _editing) { ExitEditMode(); e.Handled = true; } };
+        Current = this;
         _bar.SizeChanged += (_, _) => Dispatcher.BeginInvoke(UpdateGlass, DispatcherPriority.Render);
 
         Deactivated += (_, _) => CloseCard();
@@ -173,6 +176,8 @@ public sealed partial class DockWindow : Window, IDockHost
     {
         CloseCard();
         HidePreview();
+        ClearBadges();
+        RemoveGap();
         foreach (var w in _widgets) { try { w.Detach(); } catch { } }
         _widgets.Clear();
         _slots.Clear();
@@ -223,6 +228,7 @@ public sealed partial class DockWindow : Window, IDockHost
         RefreshApps();
         Reposition();
         foreach (var w in _widgets) { try { w.Tick(); } catch { } }
+        if (_editing) Dispatcher.BeginInvoke(RefreshEditMode, DispatcherPriority.Loaded);
     }
 
     Slot MakeSlot(FrameworkElement content, bool magnifies)
@@ -245,6 +251,9 @@ public sealed partial class DockWindow : Window, IDockHost
         slot.PreviewMouseLeftButtonDown += (_, e) => { _pressSlot = slot; _pressPoint = e.GetPosition(this); _dragged = false; slot.CaptureMouse(); };
         slot.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => { if (slot.IsMouseCaptured) slot.ReleaseMouseCapture(); }), handledEventsToo: true);
         slot.PreviewMouseMove += (_, e) => MaybeStartDrag(slot, e);
+        slot.GiveFeedback += OnGiveFeedback;
+        slot.QueryContinueDrag += OnQueryContinueDrag;
+        if (_editing) Dispatcher.BeginInvoke(() => { if (_editing && _slots.Contains(slot)) Wiggle(slot, true); }, DispatcherPriority.Loaded);
         _slots.Add(slot);
         return slot;
     }
@@ -255,10 +264,12 @@ public sealed partial class DockWindow : Window, IDockHost
         {
             if (_dragged || _pressSlot != slot) return;
             _pressSlot = null;
+            e.Handled = true;
+            if (_editing) return; // in edit mode a click doesn't open the card
             try { w.OnClick(); } catch (Exception ex) { App.Log(ex); }
             e.Handled = true;
         };
-        slot.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { w.OnMiddleClick(); e.Handled = true; } };
+        slot.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && !_editing) { w.OnMiddleClick(); e.Handled = true; } };
         slot.MouseRightButtonUp += (_, e) =>
         {
             var menu = NewMenu();
@@ -266,7 +277,7 @@ public sealed partial class DockWindow : Window, IDockHost
             w.AddMenuItems(menu);
             if (menu.Items.Count > 1) menu.Items.Add(new Separator());
             menu.Items.Add(Item("Remove from dock", "", () => Remove(w)));
-            menu.Items.Add(Item("Widgets…", "", OpenWidgetPicker));
+            menu.Items.Add(Item("Edit dock", "", EnterEditMode));
             OpenMenu(menu, slot);
             e.Handled = true;
         };
@@ -418,6 +429,7 @@ public sealed partial class DockWindow : Window, IDockHost
     {
         if (_shutDown) return;
         _shutDown = true;
+        ExitEditMode();
         _poll.Stop();
         _second.Stop();
         UnregisterAppBar();
@@ -443,7 +455,7 @@ public sealed partial class DockWindow : Window, IDockHost
         {
             if (!slot.Magnifies || !slot.IsVisible) continue;
             double target = 1;
-            if (!double.IsNaN(_mouseX) && _card == null && !_dragging)
+            if (!double.IsNaN(_mouseX) && _card == null && !_dragging && !_editing)
             {
                 double c = slot.TranslatePoint(new Point(slot.ActualWidth / 2, 0), _items).X;
                 double d = Math.Abs(_mouseX - c);
@@ -468,7 +480,7 @@ public sealed partial class DockWindow : Window, IDockHost
     void SetHover(Slot? slot)
     {
         _hover = slot;
-        if (slot == null) { _label.Visibility = Visibility.Collapsed; CancelPreview(); return; }
+        if (slot == null || _editing) { _label.Visibility = Visibility.Collapsed; CancelPreview(); return; }
         if (Settings.Current.ShowLabels && slot.ShowsLabel && slot.Label.Length > 0 && _card == null && !_preview.IsVisible)
         {
             _labelText.Text = slot.Label;
@@ -699,7 +711,7 @@ public sealed partial class DockWindow : Window, IDockHost
         }
 
         Native.GetCursorPos(out var pt);
-        bool busy = _card != null || _preview.IsVisible || _dragging || _menuOpen;
+        bool busy = _card != null || _preview.IsVisible || _dragging || _menuOpen || _editing;
         bool insideX = pt.X >= _mon.Bounds.Left && pt.X < _mon.Bounds.Right;
         bool atEdge = insideX && (AtTop ? pt.Y <= _mon.Bounds.Top + 1 : pt.Y >= _mon.Bounds.Bottom - 2);
         bool overDock = PointerOverDock(pt);
@@ -784,6 +796,7 @@ public sealed partial class DockWindow : Window, IDockHost
     {
         var s = Settings.Current;
         var menu = NewMenu();
+        menu.Items.Add(_editing ? Item("Done editing", "", ExitEditMode) : Item("Edit dock", "", EnterEditMode));
         menu.Items.Add(Item("Widgets…", "", OpenWidgetPicker));
         menu.Items.Add(Item("Settings…", "", OpenSettings));
         menu.Items.Add(new Separator());

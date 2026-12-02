@@ -39,6 +39,19 @@ public static class RenderCheck
         Settings.Current.LeetCodeUser = "lee215";
         if (Settings.Current.WorldClocks.Count == 0) Settings.Current.WorldClocks = ["GMT Standard Time", "Pacific Standard Time"];
 
+        if (ids.Contains("gallery"))
+        {
+            // The edit-mode gallery, as it opens above the dock.
+            var gallery = new Perch.Dock.WidgetGallery(null, 1060, 420);
+            await Task.Delay(6000);
+            Save(Wrap(gallery.View, true), Path.Combine(folder, "gallery.png"));
+            gallery.Close();
+            var all = new Perch.Dock.WidgetGallery(null, 1060, 2400); // every section, no scrolling
+            await Task.Delay(4000);
+            Save(Wrap(all.View, true), Path.Combine(folder, "gallery-all.png"));
+            all.Close();
+            return;
+        }
         var host = new NoHost();
         var widgets = ids.Select(id => (id, w: WidgetRegistry.Create(id))).Where(x => x.w != null).ToList();
         var tiles = new List<(string Id, Widget W, FrameworkElement Tile)>();
