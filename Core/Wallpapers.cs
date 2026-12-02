@@ -13,7 +13,8 @@ public sealed record WallpaperDesign(string Id, string Name, string Kind, string
 
 /// <summary>
 /// Original wallpapers drawn by Perch at the screen's full resolution: mesh gradients, aurora, dunes,
-/// peaks, petals, orbs and silk lines. Nothing is downloaded; every image is made here.
+/// peaks, petals, orbs, silk lines, contour maps, crystal facets, a synthwave sunset, nebulae and
+/// Bauhaus shapes. Nothing is downloaded; every image is made here.
 /// </summary>
 public static class Wallpapers
 {
@@ -33,6 +34,20 @@ public static class Wallpapers
         new("orbs", "Orbs", "orbs", ["#0B0B14", "#7F5AF0", "#2CB1BC", "#FF8906", "#E53170"], 19),
         new("ribbons", "Ribbons", "lines", ["#0A0F1F", "#00C6FF", "#7F00FF", "#FF3CAC", "#2B86C5"], 7),
         new("meadow", "Meadow", "lines", ["#0E1A12", "#A8E063", "#56AB2F", "#F6D365", "#1D4D2B"], 47),
+        new("mint", "Mint", "mesh", ["#0C2B2A", "#3DDC97", "#46B1C9", "#E2F89C", "#1F6F78"], 59),
+        new("sorbet", "Sorbet", "mesh", ["#2B1035", "#FFB5C2", "#FF6B9D", "#C9F2C7", "#9D79BC"], 61),
+        new("polar", "Polar", "aurora", ["#020812", "#071A2C", "#6FFFE9", "#5BC0BE", "#0B2033"], 67),
+        new("dusk", "Dusk", "peaks", ["#FDB99B", "#CF8BF3", "#A770EF", "#4A3F8F", "#1A1538"], 71),
+        new("topo", "Topo", "contour", ["#0B1E24", "#2EC4B6", "#CBF3F0", "#FFBF69", "#16323A"], 73),
+        new("atlas", "Atlas", "contour", ["#F4EDE1", "#C97C5D", "#8A9A5B", "#3E5C76", "#E2D4BA"], 79),
+        new("crystal", "Crystal", "facets", ["#0F1C3F", "#3A6EA5", "#7FB7E3", "#E3F2FD", "#1B2A55"], 83),
+        new("canyon", "Canyon", "facets", ["#3B1F1A", "#C8553D", "#F28F3B", "#FFD5C2", "#5A2A22"], 89),
+        new("synthwave", "Synthwave", "retro", ["#0D0221", "#2D0A4E", "#FF2E97", "#FFD319", "#120458"], 97),
+        new("miami", "Miami", "retro", ["#05162B", "#1B3A6B", "#00E5FF", "#FF7AC6", "#0A1F3D"], 101),
+        new("nebula", "Nebula", "nebula", ["#03020A", "#7B2FF7", "#F107A3", "#2DE2E6", "#0A0820"], 103),
+        new("galaxy", "Galaxy", "nebula", ["#020409", "#1E40AF", "#38BDF8", "#C084FC", "#0B1430"], 107),
+        new("bauhaus", "Bauhaus", "arcs", ["#F2E8D5", "#E4572E", "#F3A712", "#29335C", "#669BBC"], 109),
+        new("midcentury", "Mid-century", "arcs", ["#1E2A2F", "#E9A23B", "#D8572A", "#F1E3C8", "#3C7A89"], 113),
         new("accent", "Your accent", "petals", [], 53),
     ];
 
@@ -60,6 +75,11 @@ public static class Wallpapers
                 case "petals": DrawPetals(dc, width, height, palette, rnd); break;
                 case "orbs": DrawOrbs(dc, width, height, palette, rnd); break;
                 case "lines": DrawLines(dc, width, height, palette, rnd); break;
+                case "contour": DrawContour(dc, width, height, palette, rnd); break;
+                case "facets": DrawFacets(dc, width, height, palette, rnd); break;
+                case "retro": DrawRetro(dc, width, height, palette, rnd); break;
+                case "nebula": DrawNebula(dc, width, height, palette, rnd); break;
+                case "arcs": DrawArcs(dc, width, height, palette, rnd); break;
                 default: DrawMesh(dc, width, height, palette, rnd); break;
             }
             DrawGrain(dc, width, height);
@@ -333,6 +353,300 @@ public static class Wallpapers
                 dc.DrawGeometry(null, pen, geo);
             }
         }
+    }
+
+    static Color Ramp(Color[] stops, double t)
+    {
+        t = Math.Clamp(t, 0, 1) * (stops.Length - 1);
+        int i = Math.Min((int)t, stops.Length - 2);
+        return Mix(stops[i], stops[i + 1], t - i);
+    }
+
+    static Pen FrozenPen(Brush b, double thickness)
+    {
+        var pen = new Pen(b, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        pen.Freeze();
+        return pen;
+    }
+
+    static void Vignette(DrawingContext dc, double w, double h, Color c, double strength) =>
+        dc.DrawRectangle(Frozen(new RadialGradientBrush(Color.FromArgb(0, c.R, c.G, c.B), Alpha(c, strength)) { RadiusX = 0.75, RadiusY = 0.75 }), null, new Rect(0, 0, w, h));
+
+    /// <summary>A topographic map: contour lines around a few hills and hollows, every fifth line heavier.</summary>
+    static void DrawContour(DrawingContext dc, double w, double h, Color[] p, Random r)
+    {
+        dc.DrawRectangle(Frozen(new LinearGradientBrush(p[0], p[4], 50)), null, new Rect(0, 0, w, h));
+        dc.DrawEllipse(Glow(p[1], 0.18), null, new Point(w * (0.3 + r.NextDouble() * 0.4), h * (0.3 + r.NextDouble() * 0.4)), w * 0.5, h * 0.6);
+
+        // A height field: a few broad bumps (and the odd dip) plus a gentle swell.
+        int bumps = 7;
+        var bx = new double[bumps]; var by = new double[bumps]; var bs = new double[bumps]; var ba = new double[bumps];
+        double big = Math.Max(w, h);
+        for (int i = 0; i < bumps; i++)
+        {
+            bx[i] = w * (-0.1 + r.NextDouble() * 1.2); by[i] = h * (-0.1 + r.NextDouble() * 1.2);
+            bs[i] = big * (0.1 + r.NextDouble() * 0.2);
+            ba[i] = (r.NextDouble() < 0.75 ? 1 : -0.6) * (0.6 + r.NextDouble() * 0.8);
+        }
+        double ph1 = r.NextDouble() * 6.28, ph2 = r.NextDouble() * 6.28;
+        int cols = 200, rows = Math.Max(2, (int)(cols * h / w));
+        double cw = w / cols, ch = h / rows;
+        var f = new double[cols + 1, rows + 1];
+        double min = double.MaxValue, max = double.MinValue;
+        for (int i = 0; i <= cols; i++)
+            for (int j = 0; j <= rows; j++)
+            {
+                double x = i * cw, y = j * ch, v = 0.18 * Math.Sin(x / w * 5 + ph1) * Math.Cos(y / h * 4 + ph2);
+                for (int k = 0; k < bumps; k++) { double dx = x - bx[k], dy = y - by[k]; v += ba[k] * Math.Exp(-(dx * dx + dy * dy) / (2 * bs[k] * bs[k])); }
+                f[i, j] = v;
+                min = Math.Min(min, v); max = Math.Max(max, v);
+            }
+
+        // Marching squares, one geometry per level. Lines on light paper need more ink to show.
+        bool paper = (p[0].R * 0.3 + p[0].G * 0.59 + p[0].B * 0.11) > 160;
+        double faint = paper ? 0.7 : 0.45, strong = paper ? 1.0 : 0.85;
+        int levels = 26;
+        double thin = Math.Max(0.7, w / 1800);
+        var pts = new Point[4];
+        for (int l = 0; l < levels; l++)
+        {
+            double level = min + (max - min) * (l + 0.5) / levels;
+            var geo = new StreamGeometry();
+            using (var g = geo.Open())
+            {
+                for (int i = 0; i < cols; i++)
+                    for (int j = 0; j < rows; j++)
+                    {
+                        double a = f[i, j], b = f[i + 1, j], c = f[i + 1, j + 1], d = f[i, j + 1];
+                        int n = 0;
+                        double x0 = i * cw, y0 = j * ch;
+                        if ((a < level) != (b < level)) pts[n++] = new Point(x0 + cw * (level - a) / (b - a), y0);
+                        if ((b < level) != (c < level)) pts[n++] = new Point(x0 + cw, y0 + ch * (level - b) / (c - b));
+                        if ((c < level) != (d < level)) pts[n++] = new Point(x0 + cw * (level - d) / (c - d), y0 + ch);
+                        if ((d < level) != (a < level)) pts[n++] = new Point(x0, y0 + ch * (level - a) / (d - a));
+                        for (int s = 0; s + 1 < n; s += 2) { g.BeginFigure(pts[s], false, false); g.LineTo(pts[s + 1], true, false); }
+                    }
+            }
+            geo.Freeze();
+            double t = l / (double)(levels - 1);
+            bool index = l % 5 == 2;
+            var c2 = Ramp([p[1], p[2], p[3]], t);
+            dc.DrawGeometry(null, FrozenPen(Frozen(new SolidColorBrush(Alpha(c2, index ? strong : faint))), index ? thin * 2.2 : thin), geo);
+        }
+        Vignette(dc, w, h, paper ? p[4] : p[0], paper ? 0.3 : 0.45);
+    }
+
+    /// <summary>Low-poly crystal: a jittered triangle mesh, each facet lit from the top left.</summary>
+    static void DrawFacets(DrawingContext dc, double w, double h, Color[] p, Random r)
+    {
+        dc.DrawRectangle(Frozen(new SolidColorBrush(p[0])), null, new Rect(0, 0, w, h));
+        int cols = 16, rows = Math.Max(3, (int)Math.Round(cols * h / w));
+        double cw = w / cols, ch = h / rows;
+        var pt = new Point[cols + 1, rows + 1];
+        var z = new double[cols + 1, rows + 1];
+        for (int i = 0; i <= cols; i++)
+            for (int j = 0; j <= rows; j++)
+            {
+                double x = i * cw + (i > 0 && i < cols ? (r.NextDouble() - 0.5) * cw * 0.75 : 0);
+                double y = j * ch + (j > 0 && j < rows ? (r.NextDouble() - 0.5) * ch * 0.75 : 0);
+                pt[i, j] = new Point(x, y);
+                z[i, j] = r.NextDouble() * Math.Min(cw, ch) * 0.9;
+            }
+        // Light from the top left, a little in front.
+        double lx = -0.45, ly = -0.6, lz = 0.66;
+        double diag = r.NextDouble() * 0.3 + 0.35; // how much the colour runs across rather than down
+        Color[] ramp = [p[4], p[1], p[2], p[3]];
+        void Tri(Point a, double za, Point b, double zb, Point c, double zc)
+        {
+            double ux = b.X - a.X, uy = b.Y - a.Y, uz = zb - za, vx = c.X - a.X, vy = c.Y - a.Y, vz = zc - za;
+            double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+            double len = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            double lit = Math.Max(0, (nx * lx + ny * ly + nz * lz) / len);
+            double cx = (a.X + b.X + c.X) / 3 / w, cy = (a.Y + b.Y + c.Y) / 3 / h;
+            var col = Ramp(ramp, 1 - (cx * diag + cy * (1 - diag)) * 0.9 + (r.NextDouble() - 0.5) * 0.08);
+            col = lit > 0.85 ? Mix(col, Colors.White, (lit - 0.85) * 1.6) : Shade(col, 0.55 + lit * 0.53);
+            var brush = Frozen(new SolidColorBrush(col));
+            var geo = new StreamGeometry();
+            using (var g = geo.Open()) { g.BeginFigure(a, true, true); g.PolyLineTo([b, c], true, true); }
+            geo.Freeze();
+            dc.DrawGeometry(brush, FrozenPen(brush, Math.Max(1, w / 2000)), geo); // the outline hides hairline seams
+        }
+        for (int i = 0; i < cols; i++)
+            for (int j = 0; j < rows; j++)
+            {
+                if (r.Next(2) == 0)
+                {
+                    Tri(pt[i, j], z[i, j], pt[i + 1, j], z[i + 1, j], pt[i + 1, j + 1], z[i + 1, j + 1]);
+                    Tri(pt[i, j], z[i, j], pt[i + 1, j + 1], z[i + 1, j + 1], pt[i, j + 1], z[i, j + 1]);
+                }
+                else
+                {
+                    Tri(pt[i, j], z[i, j], pt[i + 1, j], z[i + 1, j], pt[i, j + 1], z[i, j + 1]);
+                    Tri(pt[i + 1, j], z[i + 1, j], pt[i + 1, j + 1], z[i + 1, j + 1], pt[i, j + 1], z[i, j + 1]);
+                }
+            }
+        dc.DrawEllipse(Glow(p[3], 0.18), null, new Point(w * 0.25, h * 0.2), w * 0.45, h * 0.5);
+        Vignette(dc, w, h, p[0], 0.4);
+    }
+
+    /// <summary>A synthwave sunset: a striped sun over mountains and a glowing grid.</summary>
+    static void DrawRetro(DrawingContext dc, double w, double h, Color[] p, Random r)
+    {
+        double horizon = h * 0.64;
+        var sky = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1), GradientStops = [new(p[0], 0), new(p[1], 0.65), new(Mix(p[1], p[2], 0.55), 1)] };
+        dc.DrawRectangle(Frozen(sky), null, new Rect(0, 0, w, horizon));
+        for (int i = 0; i < (int)(w * h / 14000); i++)
+        {
+            double x = r.NextDouble() * w, y = r.NextDouble() * horizon * 0.6, s = (0.4 + r.NextDouble() * 1.2) * w / 2560;
+            dc.DrawEllipse(Frozen(new SolidColorBrush(Color.FromArgb((byte)(50 + r.Next(150)), 255, 255, 255))), null, new Point(x, y), s, s);
+        }
+
+        // The sun, cut by bands that get thicker towards the horizon.
+        double R = h * 0.25, cx = w * (0.5 + (r.NextDouble() - 0.5) * 0.2), cy = horizon - R * 0.45;
+        dc.DrawEllipse(Glow(p[2], 0.5), null, new Point(cx, cy), R * 2.4, R * 2.0);
+        Geometry sunShape = new EllipseGeometry(new Point(cx, cy), R, R);
+        var bands = new GeometryGroup();
+        for (int k = 0; k < 7; k++)
+        {
+            double y = cy + R * (0.05 + k * 0.14), th = R * (0.018 + k * 0.016);
+            bands.Children.Add(new RectangleGeometry(new Rect(cx - R, y, R * 2, th)));
+        }
+        sunShape = new CombinedGeometry(GeometryCombineMode.Exclude, sunShape, bands);
+        sunShape.Freeze();
+        var sunFill = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1), GradientStops = [new(p[3], 0), new(Mix(p[3], p[2], 0.5), 0.45), new(p[2], 1)] };
+        dc.DrawGeometry(Frozen(sunFill), null, sunShape);
+
+        // Mountains on the horizon (their foot is covered by the floor).
+        DrawRidge(dc, w, h, horizon - h * 0.01, h * 0.045, Mix(p[4], p[2], 0.25), p[4], r, true);
+
+        // The floor and its grid.
+        dc.DrawRectangle(Frozen(new LinearGradientBrush(p[4], Shade(p[0], 0.8), 90)), null, new Rect(0, horizon, w, h - horizon));
+        var grid = new GeometryGroup();
+        int across = 16;
+        for (int k = 1; k <= across; k++)
+        {
+            double y = horizon + (h - horizon) * Math.Pow(k / (double)across, 2.1);
+            grid.Children.Add(new LineGeometry(new Point(0, y), new Point(w, y)));
+        }
+        double vp = w / 2, spacing = w / 9;
+        for (int i = -14; i <= 14; i++)
+        {
+            double xb = vp + i * spacing;
+            grid.Children.Add(new LineGeometry(new Point(vp + (xb - vp) * 0.03, horizon + (h - horizon) * 0.03), new Point(xb, h)));
+        }
+        grid.Children.Add(new LineGeometry(new Point(0, horizon), new Point(w, horizon)));
+        grid.Freeze();
+        var gridBrush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1), GradientStops = [new(Alpha(p[2], 0.15), 0), new(Alpha(p[2], 0.85), 1)] };
+        dc.DrawGeometry(null, FrozenPen(Frozen(gridBrush), Math.Max(1, w / 1300)), grid);
+        dc.DrawEllipse(Glow(p[2], 0.35), null, new Point(w / 2, horizon), w * 0.65, h * 0.07);
+        Vignette(dc, w, h, p[0], 0.35);
+    }
+
+    /// <summary>Deep space: coloured gas clouds along a band, dark dust, and stars with soft flares.</summary>
+    static void DrawNebula(DrawingContext dc, double w, double h, Color[] p, Random r)
+    {
+        dc.DrawRectangle(Frozen(new RadialGradientBrush(p[4], p[0]) { RadiusX = 0.8, RadiusY = 0.8 }), null, new Rect(0, 0, w, h));
+        var a = new Point(-w * 0.1, h * (0.2 + r.NextDouble() * 0.6));
+        var b = new Point(w * 1.1, h * (0.2 + r.NextDouble() * 0.6));
+        double dx = b.X - a.X, dy = b.Y - a.Y, len = Math.Sqrt(dx * dx + dy * dy), nx = -dy / len, ny = dx / len;
+        double Gauss() => (r.NextDouble() + r.NextDouble() + r.NextDouble() - 1.5) / 1.5;
+        Point Along(double spread)
+        {
+            double t = r.NextDouble(), off = Gauss() * h * spread;
+            return new Point(a.X + dx * t + nx * off, a.Y + dy * t + ny * off);
+        }
+        for (int i = 0; i < 46; i++)
+        {
+            var c = p[1 + r.Next(3)];
+            double rad = h * (0.08 + r.NextDouble() * 0.28);
+            dc.DrawEllipse(Glow(c, 0.14 + r.NextDouble() * 0.2), null, Along(0.22), rad * (1 + r.NextDouble() * 0.8), rad);
+        }
+        // Bright cores where the gas is densest.
+        for (int i = 0; i < 7; i++) dc.DrawEllipse(Glow(Mix(p[1 + r.Next(3)], Colors.White, 0.35), 0.28), null, Along(0.08), h * 0.1, h * 0.07);
+        // Thin dark dust lanes through the middle.
+        for (int i = 0; i < 10; i++)
+        {
+            double rad = h * (0.03 + r.NextDouble() * 0.07);
+            dc.DrawEllipse(Glow(p[0], 0.25 + r.NextDouble() * 0.2), null, Along(0.08), rad * 2.4, rad);
+        }
+        // Stars, denser near the band.
+        double unit = w / 2560;
+        for (int i = 0; i < (int)(w * h / 2600); i++)
+        {
+            var at = r.NextDouble() < 0.5 ? Along(0.35) : new Point(r.NextDouble() * w, r.NextDouble() * h);
+            double s = (0.35 + r.NextDouble() * r.NextDouble() * 1.4) * unit;
+            dc.DrawEllipse(Frozen(new SolidColorBrush(Color.FromArgb((byte)(70 + r.Next(170)), 255, 255, 255))), null, at, s, s);
+        }
+        for (int i = 0; i < 9; i++)
+        {
+            var at = new Point(r.NextDouble() * w, r.NextDouble() * h);
+            double s = (8 + r.NextDouble() * 18) * unit;
+            var tint = Mix(p[1 + r.Next(3)], Colors.White, 0.7);
+            dc.DrawEllipse(Glow(tint, 0.55), null, at, s * 2.2, s * 2.2);
+            var flare = Frozen(new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1), GradientStops = [new(Alpha(tint, 0), 0), new(Alpha(Colors.White, 0.8), 0.5), new(Alpha(tint, 0), 1)] });
+            var pen = FrozenPen(flare, Math.Max(0.8, unit * 1.4));
+            dc.DrawLine(pen, new Point(at.X - s * 5, at.Y), new Point(at.X + s * 5, at.Y));
+            dc.DrawLine(pen, new Point(at.X, at.Y - s * 5), new Point(at.X, at.Y + s * 5));
+            dc.DrawEllipse(Frozen(new SolidColorBrush(Colors.White)), null, at, s * 0.25, s * 0.25);
+        }
+    }
+
+    /// <summary>Bauhaus-style tiles: flat quarter circles, half circles and rings on a grid.</summary>
+    static void DrawArcs(DrawingContext dc, double w, double h, Color[] p, Random r)
+    {
+        dc.DrawRectangle(Frozen(new SolidColorBrush(p[0])), null, new Rect(0, 0, w, h));
+        int rows = 3;
+        double cell = h / rows;
+        int cols = (int)Math.Ceiling(w / cell);
+        double x0 = (w - cols * cell) / 2;
+        Color[] inks = [p[1], p[2], p[3], p[4]];
+        Brush Ink(Color c) => Frozen(new SolidColorBrush(c));
+
+        static Geometry Pie(Point centre, double radius, double fromDeg, double sweepDeg)
+        {
+            double a0 = fromDeg * Math.PI / 180, a1 = (fromDeg + sweepDeg) * Math.PI / 180;
+            var geo = new StreamGeometry();
+            using (var g = geo.Open())
+            {
+                g.BeginFigure(centre, true, true);
+                g.LineTo(new Point(centre.X + radius * Math.Cos(a0), centre.Y + radius * Math.Sin(a0)), false, false);
+                g.ArcTo(new Point(centre.X + radius * Math.Cos(a1), centre.Y + radius * Math.Sin(a1)), new Size(radius, radius), 0, sweepDeg > 180, SweepDirection.Clockwise, false, false);
+            }
+            geo.Freeze();
+            return geo;
+        }
+
+        for (int i = 0; i < cols; i++)
+            for (int j = 0; j < rows; j++)
+            {
+                double x = x0 + i * cell, y = j * cell;
+                var rect = new Rect(x, y, cell, cell);
+                int back = r.NextDouble() < 0.45 ? r.Next(inks.Length) : -1;
+                if (back >= 0) dc.DrawRectangle(Ink(inks[back]), null, rect);
+                int fore;
+                do fore = r.Next(inks.Length); while (fore == back);
+                var ink = Ink(back >= 0 && r.NextDouble() < 0.3 ? p[0] : inks[fore]);
+                dc.PushClip(new RectangleGeometry(rect));
+                int corner = r.Next(4);
+                Point[] corners = [new(x, y), new(x + cell, y), new(x + cell, y + cell), new(x, y + cell)];
+                Point[] edges = [new(x + cell / 2, y), new(x + cell, y + cell / 2), new(x + cell / 2, y + cell), new(x, y + cell / 2)];
+                switch (r.Next(6))
+                {
+                    case 0:
+                    case 1: dc.DrawGeometry(ink, null, Pie(corners[corner], cell, 90 * corner, 90)); break; // quarter circle
+                    case 2: dc.DrawGeometry(ink, null, Pie(edges[corner], cell / 2, 90 * corner, 180)); break; // half circle
+                    case 3: dc.DrawEllipse(ink, null, new Point(x + cell / 2, y + cell / 2), cell * 0.36, cell * 0.36); break;
+                    case 4: dc.DrawEllipse(null, FrozenPen(ink, cell * 0.09), new Point(x + cell / 2, y + cell / 2), cell * 0.3, cell * 0.3); break; // a ring
+                    default: // two half circles facing each other
+                        int other = (fore + 1) % inks.Length;
+                        if (other == back) other = (other + 1) % inks.Length;
+                        dc.DrawGeometry(ink, null, Pie(edges[corner], cell / 2, 90 * corner, 180));
+                        dc.DrawGeometry(Ink(inks[other]), null, Pie(edges[(corner + 2) % 4], cell / 2, 90 * ((corner + 2) % 4), 180));
+                        break;
+                }
+                dc.Pop();
+            }
     }
 
     static ImageBrush? _grain;
