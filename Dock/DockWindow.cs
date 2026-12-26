@@ -130,7 +130,19 @@ public sealed partial class DockWindow : Window, IDockHost
 
         Deactivated += (_, _) => CloseCard();
         _poll.Tick += (_, _) => Poll();
-        _second.Tick += (_, _) => { foreach (var w in _widgets) { try { w.Tick(); } catch { } } };
+        _second.Tick += (_, _) =>
+        {
+            foreach (var w in _widgets.ToArray()) // a finished focus session can open its card from here
+                if (!Quiet.Paused || w.TicksWhileHidden) { try { w.Tick(); } catch { } }
+        };
+        Quiet.Changed += paused =>
+        {
+            if (paused && !_widgets.Any(w => w.TicksWhileHidden)) { _second.Stop(); return; }
+            _second.Start();
+            if (paused) return;
+            foreach (var w in _widgets.ToArray()) { try { w.OnResume(); w.Tick(); } catch { } }
+        };
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
         _previewTimer.Tick += (_, _) => { _previewTimer.Stop(); ShowPreview(); };
         _previewHide.Tick += (_, _) => CheckPreviewHide();
         _preview.Chosen += () => _previewSlot = null;
@@ -429,6 +441,7 @@ public sealed partial class DockWindow : Window, IDockHost
     {
         if (_shutDown) return;
         _shutDown = true;
+        Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
         ExitEditMode();
         _poll.Stop();
         _second.Stop();
@@ -443,11 +456,21 @@ public sealed partial class DockWindow : Window, IDockHost
     {
         if (_rendering) return;
         _rendering = true;
+        _lastFrame = TimeSpan.MinValue;
         CompositionTarget.Rendering += OnRender;
     }
 
+    TimeSpan _lastFrame;
+
     void OnRender(object? sender, EventArgs e)
     {
+        // WPF can raise this more than once for the same frame.
+        var frame = ((RenderingEventArgs)e).RenderingTime;
+        if (frame == _lastFrame) return;
+        double dt = _lastFrame == TimeSpan.MinValue ? 1 / 60.0 : Math.Clamp((frame - _lastFrame).TotalSeconds, 0.001, 0.05);
+        _lastFrame = frame;
+        // Eased by elapsed time, so a late frame moves further instead of making the motion stutter.
+        double ease = 1 - Math.Exp(-23 * dt);
         var s = Settings.Current;
         bool moving = false;
         double range = s.IconSize * 2.6;
@@ -461,7 +484,7 @@ public sealed partial class DockWindow : Window, IDockHost
                 double d = Math.Abs(_mouseX - c);
                 if (d < range) target = 1 + (s.MagnifyScale - 1) * (Math.Cos(d / range * Math.PI) + 1) / 2;
             }
-            double next = slot.Current + (target - slot.Current) * 0.32;
+            double next = slot.Current + (target - slot.Current) * ease;
             if (Math.Abs(next - target) < 0.004) next = target; else moving = true;
             if (next != slot.Current)
             {
@@ -470,7 +493,8 @@ public sealed partial class DockWindow : Window, IDockHost
             }
         }
         PlaceLabel();
-        if (!moving && double.IsNaN(_mouseX))
+        // Nothing left to move: stop, even with the pointer resting on the dock. The next mouse move starts it again.
+        if (!moving)
         {
             CompositionTarget.Rendering -= OnRender;
             _rendering = false;
@@ -597,6 +621,7 @@ public sealed partial class DockWindow : Window, IDockHost
             _lastClosedCard = w;
             _lastClosedAt = DateTime.Now;
             try { w.OnCardClosed(); } catch { }
+            Quiet.TidySoon();
             StartRendering();
         };
         popup.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { CloseCard(); e.Handled = true; } };
@@ -701,6 +726,7 @@ public sealed partial class DockWindow : Window, IDockHost
                 _fullscreenHidden = fs;
                 if (fs) { CloseCard(); HidePreview(); Native.ShowWindow(_hwnd, Native.SW_HIDE); _glass.HideGlass(); }
                 else { Native.ShowWindow(_hwnd, Native.SW_SHOWNA); UpdateGlass(); }
+                Quiet.Set(_fullscreenHidden || _sessionLocked);
             }
         }
 
@@ -721,6 +747,16 @@ public sealed partial class DockWindow : Window, IDockHost
         else if (_slideTarget == 0 && !busy && !overDock && (DateTime.Now - _lastInside).TotalMilliseconds > 700 && !ShowOnDesktop()) _slideTarget = 1;
         Slide();
     }
+
+    bool _sessionLocked;
+
+    void OnSessionSwitch(object sender, Microsoft.Win32.SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionLock or Microsoft.Win32.SessionSwitchReason.ConsoleDisconnect) _sessionLocked = true;
+        else if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionUnlock or Microsoft.Win32.SessionSwitchReason.ConsoleConnect) _sessionLocked = false;
+        else return;
+        Quiet.Set(_fullscreenHidden || _sessionLocked);
+    });
 
     bool ShowOnDesktop() => false;
 

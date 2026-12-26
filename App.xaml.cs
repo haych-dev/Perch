@@ -82,12 +82,18 @@ public partial class App : Application
         Media.Instance.Start(Dispatcher);
         Weather.Instance.Start();
 
+        // Drawn by the processor on purpose. The dock is a see-through window, so WPF copies every frame back from
+        // the graphics card anyway: hovering measured just as smooth without it, and the graphics driver alone
+        // takes about 25 MB (over 60 MB once edit mode has been open).
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         _dock = new DockWindow();
         _dock.Start();
 #if DEBUG
         // For checking edit mode: PERCH_EDIT_ON_START=1 opens it as soon as the dock is up.
         if (Environment.GetEnvironmentVariable("PERCH_EDIT_ON_START") == "1")
             Dispatcher.BeginInvoke(_dock.EnterEditMode, DispatcherPriority.ApplicationIdle);
+        if (Environment.GetEnvironmentVariable("PERCH_STRESS") is { Length: > 0 } stressLog)
+            Dispatcher.BeginInvoke(async () => { try { await _dock.StressAsync(stressLog); } catch (Exception ex) { Log(ex); } }, DispatcherPriority.ApplicationIdle);
 #endif
 
         // "New wallpaper every day": checked shortly after start and then every 15 minutes.

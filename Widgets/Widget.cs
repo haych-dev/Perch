@@ -46,6 +46,10 @@ public abstract class Widget
     public virtual void OnWheel(int delta) { }
     /// <summary>Called once a second, on the UI thread.</summary>
     public virtual void Tick() { }
+    /// <summary>Keep ticking while the dock is hidden behind a full-screen app or the PC is locked.</summary>
+    public virtual bool TicksWhileHidden => false;
+    /// <summary>The dock is visible again after a pause.</summary>
+    public virtual void OnResume() { }
     public virtual void OnCardClosed() { }
     public virtual bool AcceptsFiles => false;
     public virtual void Drop(string[] files) { }

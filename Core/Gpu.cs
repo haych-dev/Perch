@@ -27,15 +27,30 @@ public sealed class Gpu
     Dispatcher? _ui;
     int _users, _smiRestarts;
 
+    Gpu() => Quiet.Changed += paused =>
+    {
+        lock (_gate)
+        {
+            if (_users == 0) return;
+            StopReading();
+            if (!paused) StartReading();
+        }
+    };
+
     public void Start(Dispatcher ui)
     {
         _ui = ui;
         lock (_gate)
         {
-            if (_users++ > 0) return;
-            _smiRestarts = 0;
-            if (!StartSmi()) StartCounters();
+            if (_users++ == 0 && !Quiet.Paused) StartReading();
         }
+    }
+
+    /// <summary>Call with _gate held.</summary>
+    void StartReading()
+    {
+        _smiRestarts = 0;
+        if (!StartSmi()) StartCounters();
     }
 
     public void Stop()
@@ -44,13 +59,19 @@ public sealed class Gpu
         {
             if (--_users > 0) return;
             _users = 0;
-            var smi = _smi;
-            _smi = null;
-            try { if (smi is { HasExited: false }) smi.Kill(); } catch { }
-            _retryTimer?.Dispose();
-            _retryTimer = null;
-            StopCounters();
+            StopReading();
         }
+    }
+
+    /// <summary>Call with _gate held.</summary>
+    void StopReading()
+    {
+        var smi = _smi;
+        _smi = null;
+        try { if (smi is { HasExited: false }) smi.Kill(); } catch { }
+        _retryTimer?.Dispose();
+        _retryTimer = null;
+        StopCounters();
     }
 
     static string? FindSmi()
@@ -112,7 +133,7 @@ public sealed class Gpu
                 {
                     lock (_gate)
                     {
-                        if (_users == 0 || _smi != null) return;
+                        if (_users == 0 || _smi != null || Quiet.Paused) return;
                         if (StartSmi()) StopCounters();
                     }
                 }, null, 30_000 * _smiRestarts, Timeout.Infinite);

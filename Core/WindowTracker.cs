@@ -73,6 +73,7 @@ public sealed class WindowTracker
         {
             if (idObject != 0) return; // OBJID_WINDOW only
             if (ev == Native.EVENT_SYSTEM_FOREGROUND) { ui.BeginInvoke(TrackForeground); return; }
+            if (Quiet.Paused) return; // everything is listed again when the dock comes back
             _timer?.Stop();
             _timer!.Interval = TimeSpan.FromMilliseconds(120);
             _timer.Start();
@@ -81,6 +82,11 @@ public sealed class WindowTracker
         Native.SetWinEventHook(Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_HIDE, IntPtr.Zero, _hookProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
         Native.SetWinEventHook(Native.EVENT_SYSTEM_MINIMIZESTART, Native.EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _hookProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
         Native.SetWinEventHook(Native.EVENT_OBJECT_CLOAKED, Native.EVENT_OBJECT_UNCLOAKED, IntPtr.Zero, _hookProc, 0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
+        Quiet.Changed += paused =>
+        {
+            if (paused) { _timer.Stop(); _fgTimer.Stop(); }
+            else { _fgTimer.Start(); TrackForeground(); Refresh(); }
+        };
         Refresh();
     }
 

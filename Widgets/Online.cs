@@ -30,7 +30,7 @@ public abstract class OnlineWidget : Widget
     {
         var tile = BuildOnlineTile();
         _timer.Interval = Every;
-        _timer.Tick += (_, _) => _ = Refresh();
+        _timer.Tick += (_, _) => { if (Quiet.Paused) _missed = true; else _ = Refresh(); };
         _timer.Start();
         _ = Refresh();
         return tile;
@@ -39,6 +39,9 @@ public abstract class OnlineWidget : Widget
     protected abstract FrameworkElement BuildOnlineTile();
 
     public override void Detach() => _timer.Stop();
+
+    bool _missed;
+    public override void OnResume() { if (_missed) { _missed = false; _ = Refresh(); } }
 
     protected async Task Refresh()
     {

@@ -49,6 +49,7 @@ public sealed class SystemSampler
         NetworkChange.NetworkAddressChanged += (_, _) => _nicsStale = true;
         NetworkChange.NetworkAvailabilityChanged += (_, _) => _nicsStale = true;
         _timer = new Timer(_ => Tick(), null, 0, 1000);
+        Quiet.Changed += paused => _timer.Change(paused ? Timeout.Infinite : 0, paused ? Timeout.Infinite : 1000);
     }
 
     void Tick()

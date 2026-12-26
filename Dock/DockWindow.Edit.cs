@@ -64,6 +64,7 @@ public sealed partial class DockWindow
         if (_gallery != null) { _gallery.IsOpen = false; _gallery = null; }
         _galleryView?.Close();
         _galleryView = null;
+        Quiet.TidySoon();
         StartRendering();
     }
 

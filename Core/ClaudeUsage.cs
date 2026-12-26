@@ -76,7 +76,16 @@ public sealed class ClaudeUsage
     readonly Timer _timer;
     int _busy, _users;
 
-    ClaudeUsage() { _timer = new Timer(_ => Scan(), null, Timeout.Infinite, Timeout.Infinite); }
+    ClaudeUsage()
+    {
+        _timer = new Timer(_ => Scan(), null, Timeout.Infinite, Timeout.Infinite);
+        // The watcher keeps noting changed files while paused, so the next scan catches up.
+        Quiet.Changed += paused =>
+        {
+            if (paused) _timer.Change(Timeout.Infinite, Timeout.Infinite);
+            else if (Volatile.Read(ref _users) > 0) _timer.Change(0, ScanEveryMs);
+        };
+    }
 
     /// <summary>Widgets call this while they are on the dock; reading stops when none are.</summary>
     public void Start()

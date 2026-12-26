@@ -268,6 +268,7 @@ public sealed class FocusWidget : Widget
     public override string Name => "Focus timer";
     public override string Category => "Productivity";
     public override string Description => "Focus sessions with breaks, a countdown timer and a stopwatch.";
+    public override bool TicksWhileHidden => _running; // so the chime still sounds on time
     public override double CardWidth => 300;
 
     enum Mode { Focus, Break, Timer, Stopwatch }
