@@ -71,7 +71,13 @@ public static class Apps
         Settings.Update(s => s.Pins.Add(pin), rebuild: false);
     }
 
-    public static void Unpin(PinnedApp pin) => Settings.Update(s => s.Pins.Remove(pin));
+    public static void Unpin(PinnedApp pin) => Settings.Update(s =>
+    {
+        int i = s.Pins.IndexOf(pin);
+        // Start keeps its place between the same two icons when one to its left goes.
+        if (i >= 0 && i < s.StartInApps && !s.Items.Contains("launcher")) s.StartInApps--;
+        s.Pins.Remove(pin);
+    });
 
     public static string? IconSource(PinnedApp pin)
     {

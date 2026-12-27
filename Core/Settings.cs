@@ -94,6 +94,12 @@ public sealed class Settings
     /// <summary>Ordered dock contents: "start", "apps", "sep" and widget ids.</summary>
     public List<string> Items { get; set; } = ["start", "launcher", "apps", "sep", "nowplaying", "weather", "cpu", "memory", "volume", "toggles", "wallpapers", "tray", "clock", "trash"];
 
+    /// <summary>
+    /// When set, the Start button sits among the app icons, after this many of them, instead of at its own place
+    /// in <see cref="Items"/> (which still lists it, and is used again if the apps group is taken off the dock).
+    /// </summary>
+    public int? StartInApps { get; set; }
+
     /// <summary>Which one-time upgrades have been applied to these settings (see <see cref="Upgrade"/>).</summary>
     public int Schema { get; set; }
     public List<PinnedApp> Pins { get; set; } = [];

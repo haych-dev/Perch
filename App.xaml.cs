@@ -92,6 +92,8 @@ public partial class App : Application
         // For checking edit mode: PERCH_EDIT_ON_START=1 opens it as soon as the dock is up.
         if (Environment.GetEnvironmentVariable("PERCH_EDIT_ON_START") == "1")
             Dispatcher.BeginInvoke(_dock.EnterEditMode, DispatcherPriority.ApplicationIdle);
+        if (Environment.GetEnvironmentVariable("PERCH_START_CHECK") is { Length: > 0 } startLog)
+            Dispatcher.BeginInvoke(async () => { try { await _dock.StartCheckAsync(startLog); } catch (Exception ex) { Log(ex); } }, DispatcherPriority.ApplicationIdle);
         if (Environment.GetEnvironmentVariable("PERCH_STRESS") is { Length: > 0 } stressLog)
             Dispatcher.BeginInvoke(async () => { try { await _dock.StressAsync(stressLog); } catch (Exception ex) { Log(ex); } }, DispatcherPriority.ApplicationIdle);
 #endif

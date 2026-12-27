@@ -47,8 +47,9 @@ public sealed partial class DockWindow
         }
         foreach (var g in groups.Where(g => !used.Contains(g))) entries.Add(("run:" + g.Key, null, g));
 
-        if (_appsGroup != null) _appsGroup.Visibility = entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        string sig = string.Join("|", entries.Select(e => e.Key));
+        if (_appsGroup != null) _appsGroup.Visibility = entries.Count > 0 || _startInApps != null ? Visibility.Visible : Visibility.Collapsed;
+        int startAt = _startInApps == null ? -1 : Math.Clamp(s.StartInApps ?? 0, 0, entries.Count);
+        string sig = $"start@{startAt}|" + string.Join("|", entries.Select(e => e.Key));
         var lastActive = WindowTracker.Instance.LastActive;
         if (sig != _appSignature)
         {
@@ -59,6 +60,7 @@ public sealed partial class DockWindow
                 _slots.Remove(_appIcons[k]);
                 _appIcons.Remove(k);
             }
+            if (_gap.Parent == _apps) RemoveGap(); // mid-drag: the next move opens it again
             _apps.Children.Clear();
             foreach (var e in entries)
             {
@@ -72,6 +74,7 @@ public sealed partial class DockWindow
                 }
                 _apps.Children.Add(slot);
             }
+            if (_startInApps != null) _apps.Children.Insert(startAt, _startInApps);
         }
         foreach (var e in entries)
         {
@@ -79,6 +82,18 @@ public sealed partial class DockWindow
             bool active = e.Group != null && e.Group.Windows.Any(w => w.Hwnd == lastActive) && !Native.IsIconic(lastActive);
             icon.Update(e.Pin, e.Group, active);
         }
+    }
+
+    /// <summary>Among the app icons Start looks like one of them: no tile of its own, and lined up with their pictures.</summary>
+    static void BlendIntoApps(FrameworkElement tile)
+    {
+        if (tile is not Border b) return;
+        void Clear() => b.Background = Brushes.Transparent;
+        Clear();
+        b.BorderBrush = Brushes.Transparent;
+        b.MouseEnter += (_, _) => Clear(); // after the tile's own hover colour
+        b.MouseLeave += (_, _) => Clear();
+        if (b.Child is FrameworkElement logo) logo.Margin = new Thickness(0, 0, 0, AppIcon.DotSpace(Settings.Current.IconSize));
     }
 
     void WireApp(Slot slot, AppIcon icon)
@@ -166,21 +181,32 @@ public sealed partial class DockWindow
 
     void DropApp(Slot slot, DragEventArgs e)
     {
+        if (_apps != null) DropApp(slot, e.GetPosition(_apps).X);
+    }
+
+    void DropApp(Slot slot, double x)
+    {
         if (_apps == null) return;
         var icon = slot.App!;
-        double x = e.GetPosition(_apps).X;
-        var pins = Settings.Current.Pins;
         var pinSlots = _apps.Children.OfType<Slot>().Where(s => s.App?.Pin != null && s != slot).ToList();
         int to = pinSlots.Count(s => s.TranslatePoint(new Point(s.ActualWidth / 2, 0), _apps).X < x);
         var pin = icon.Pin ?? (icon.Group != null ? Apps.FromGroup(icon.Group) : null);
         if (pin == null) return;
+        int? start = null;
+        if (_startInApps is { } startSlot)
+        {
+            // Start stays between the same icons, unless this one was dropped on its other side.
+            int before = _apps.Children.OfType<Slot>().TakeWhile(s => s != startSlot).Count(s => s != slot);
+            bool left = to < before || (to == before && x < startSlot.TranslatePoint(new Point(startSlot.ActualWidth / 2, 0), _apps).X);
+            start = before + (left ? 1 : 0);
+        }
         Settings.Update(s =>
         {
             s.Pins.Remove(pin);
             s.Pins.Insert(Math.Clamp(to, 0, s.Pins.Count), pin);
+            if (start != null) s.StartInApps = start;
         });
         _appSignature = "";
         RefreshApps();
-        _ = pins;
     }
 }

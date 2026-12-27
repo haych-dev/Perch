@@ -20,6 +20,11 @@ public sealed class AppIcon : Grid
     string _state = "";
     readonly double _dot;
 
+    static double DotSize(double size) => Math.Round(Math.Max(4, size * 0.085));
+    static double DotGap(double size) => Math.Round(Math.Max(2, size * 0.05));
+    /// <summary>The space kept under each icon for the "open" dot.</summary>
+    public static double DotSpace(double size) => DotSize(size) + DotGap(size);
+
     public AppIcon(string key, double size, double padding)
     {
         Key = key;
@@ -30,8 +35,8 @@ public sealed class AppIcon : Grid
         // The icon takes about 60% of the tile, like the other tiles' icons, so it has room around it.
         // It is centred, nudged up by the dot's space; the dot sits in the gap below. The space is kept
         // whether or not the app is open, so icons line up.
-        _dot = Math.Round(Math.Max(4, size * 0.085));
-        double gap = Math.Round(Math.Max(2, size * 0.05));
+        _dot = DotSize(size);
+        double gap = DotGap(size);
         double img = Math.Round(size * 0.6);
         var iconMargin = new Thickness(0, 0, 0, _dot + gap);
         _image = new Image { Width = img, Height = img, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, Margin = iconMargin };

@@ -39,6 +39,7 @@ public sealed partial class DockWindow : Window, IDockHost
     readonly List<string> _itemIds = [];
     StackPanel? _apps;
     Grid? _appsGroup;
+    Slot? _startInApps; // the Start button, when it sits among the app icons
     readonly PreviewWindow _preview = new();
 
     IntPtr _hwnd;
@@ -197,10 +198,12 @@ public sealed partial class DockWindow : Window, IDockHost
         _items.Children.Clear();
         _apps = null;
         _appsGroup = null;
+        _startInApps = null;
         _appIcons.Clear();
         _appSignature = ""; // the icons are gone, so the next refresh must recreate them
 
         var s = Settings.Current;
+        bool startInApps = s.StartInApps != null && s.Items.Contains("apps");
         foreach (var id in s.Items)
         {
             if (id == "apps")
@@ -233,6 +236,13 @@ public sealed partial class DockWindow : Window, IDockHost
             var slot = MakeSlot(w.Tile, w.IsIcon);
             slot.Widget = w;
             WireWidget(slot, w);
+            if (id == "start" && startInApps)
+            {
+                // RefreshApps puts it between the icons, so it isn't one of the bar's own items.
+                _startInApps = slot;
+                BlendIntoApps(w.Tile);
+                continue;
+            }
             _items.Children.Add(slot);
             _itemIds.Add(id);
         }
@@ -691,7 +701,7 @@ public sealed partial class DockWindow : Window, IDockHost
         var ids = _itemIds.ToList();
         if (i >= 0 && i < ids.Count && ids[i] == w.Id) ids.RemoveAt(i);
         else ids.Remove(w.Id);
-        Settings.Update(s => s.Items = ids, rebuild: true);
+        SaveItems(ids, startToo: w.Id != "start");
     }
 
     public void Bounce(FrameworkElement e)

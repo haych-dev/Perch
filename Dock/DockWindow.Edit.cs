@@ -143,14 +143,15 @@ public sealed partial class DockWindow
             AddBadge(slot, () => RemoveWithPuff(slot, () => Remove(w)));
         }
         if (_appsGroup is { Visibility: Visibility.Visible } group)
-            AddBadge(group, () => RemoveWithPuff(group, () => Settings.Update(s => s.Items.Remove("apps"), rebuild: true)));
+            AddBadge(group, () => RemoveWithPuff(group, () => Settings.Update(s => s.Items.Remove("apps"), rebuild: true)),
+                right: _startInApps != null && _apps?.Children.IndexOf(_startInApps) == 0); // Start's own ✕ has the left corner
     }
 
-    void AddBadge(UIElement target, Action remove)
+    void AddBadge(UIElement target, Action remove, bool right = false)
     {
         var layer = AdornerLayer.GetAdornerLayer(target);
         if (layer == null) return;
-        var badge = new RemoveBadge(target, remove);
+        var badge = new RemoveBadge(target, remove, right);
         layer.Add(badge);
         _badges.Add((layer, badge));
     }
@@ -176,9 +177,11 @@ public sealed partial class DockWindow
     sealed class RemoveBadge : Adorner
     {
         readonly Border _b;
+        readonly bool _right;
 
-        public RemoveBadge(UIElement target, Action remove) : base(target)
+        public RemoveBadge(UIElement target, Action remove, bool right) : base(target)
         {
+            _right = right;
             var glyph = Ui.Glyph("", 9, "Card.Text");
             glyph.HorizontalAlignment = HorizontalAlignment.Center;
             _b = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Child = glyph, Cursor = Cursors.Hand, ToolTip = "Remove from dock" };
@@ -194,7 +197,7 @@ public sealed partial class DockWindow
         protected override int VisualChildrenCount => 1;
         protected override Visual GetVisualChild(int index) => _b;
         protected override Size MeasureOverride(Size constraint) { _b.Measure(new Size(20, 20)); return AdornedElement.RenderSize; }
-        protected override Size ArrangeOverride(Size finalSize) { _b.Arrange(new Rect(-7, -7, 20, 20)); return finalSize; }
+        protected override Size ArrangeOverride(Size finalSize) { _b.Arrange(new Rect(_right ? finalSize.Width - 13 : -7, -7, 20, 20)); return finalSize; }
     }
 
     // ───────────────────────── Adding from the gallery ─────────────────────────
@@ -232,8 +235,34 @@ public sealed partial class DockWindow
             if (old < index) index--;
         }
         ids.Insert(Math.Clamp(index, 0, ids.Count), id);
-        Settings.Update(s => s.Items = ids, rebuild: true);
+        SaveItems(ids);
         BounceItem(id);
+    }
+
+    /// <summary>
+    /// Saves the bar's items in this order. Start isn't one of them while it sits among the app icons, so it is
+    /// added back beside the apps group: that is where it goes if the group is ever taken off the dock.
+    /// </summary>
+    void SaveItems(List<string> ids, bool startToo = true)
+    {
+        if (startToo && _startInApps != null && !ids.Contains("start")) ids.Insert(ids.IndexOf("apps") + 1, "start");
+        Settings.Update(s => s.Items = ids, rebuild: true);
+    }
+
+    /// <summary>Puts Start where it was dropped: among the app icons, or anywhere else on the bar.</summary>
+    void PlaceStart(DropSpot spot)
+    {
+        var ids = _itemIds.ToList();
+        int old = ids.IndexOf("start"), to = spot.Index;
+        if (old >= 0)
+        {
+            ids.RemoveAt(old);
+            // A drop from the gallery counts the Start already on the bar; dragging Start itself doesn't.
+            if (_dragSlot?.Widget?.Id != "start" && old < to) to--;
+        }
+        ids.Insert(Math.Clamp(spot.InApps ? ids.IndexOf("apps") + 1 : to, 0, ids.Count), "start");
+        Settings.Update(s => { s.Items = ids; s.StartInApps = spot.InApps ? spot.Index : null; }, rebuild: true);
+        BounceItem("start");
     }
 
     // ───────────────────────── Dragging ─────────────────────────
@@ -318,7 +347,9 @@ public sealed partial class DockWindow
             // The tile lifts out and leaves its space open.
             int at = _items.Children.IndexOf(slot);
             slot.Visibility = Visibility.Collapsed;
-            if (at >= 0) PlaceGap(_itemIds.Count > 0 ? Math.Min(at, _itemIds.Count - 1) : 0, animate: false);
+            if (at >= 0) PlaceGap(new(false, _itemIds.Count > 0 ? Math.Min(at, _itemIds.Count - 1) : 0), animate: false);
+            else if (slot == _startInApps && _apps != null)
+                PlaceGap(new(true, _apps.Children.OfType<Slot>().TakeWhile(s => s != slot).Count()), animate: false);
         }
         else if (slot != null) slot.Opacity = 0.35; // app icons reorder inside their group, without a gap
     }
@@ -365,13 +396,13 @@ public sealed partial class DockWindow
         if (e.Data.GetData(SlotFormat) is Slot slot)
         {
             e.Effects = DragDropEffects.Move;
-            if (slot.App == null) UpdateGap(e);
+            if (slot.App == null) UpdateGap(e, slot.Widget?.Id == "start");
             return;
         }
-        if (e.Data.GetDataPresent(NewWidgetFormat))
+        if (e.Data.GetData(NewWidgetFormat) is NewWidgetDrag add)
         {
             e.Effects = DragDropEffects.Copy;
-            UpdateGap(e);
+            UpdateGap(e, add.Id == "start");
             return;
         }
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
@@ -392,7 +423,15 @@ public sealed partial class DockWindow
         {
             if (slot.App != null) { DropApp(slot, e); _dropDone = true; return; }
             if (_editing && FarFromBar(pt)) return; // taken off the dock once the drag ends
-            int to = _gapIndex >= 0 ? _gapIndex : TargetIndex(e.GetPosition(_root).X);
+            if (slot.Widget?.Id == "start")
+            {
+                var spot = CurrentSpot(e, true);
+                _dropDone = true;
+                RemoveGap();
+                PlaceStart(spot);
+                return;
+            }
+            int to = CurrentSpot(e, false).Index;
             int from = _itemIds.Count == 0 ? -1 : _items.Children.OfType<UIElement>().Where(c => c != _gap).ToList().IndexOf(slot);
             _dropDone = true;
             if (from < 0) return;
@@ -401,16 +440,17 @@ public sealed partial class DockWindow
             ids.RemoveAt(from);
             ids.Insert(Math.Clamp(to, 0, ids.Count), id);
             RemoveGap();
-            Settings.Update(s => s.Items = ids, rebuild: true);
+            SaveItems(ids);
             return;
         }
         if (e.Data.GetData(NewWidgetFormat) is NewWidgetDrag add)
         {
             if (FarFromBar(pt)) return;
-            int to = _gapIndex >= 0 ? _gapIndex : TargetIndex(e.GetPosition(_root).X);
+            var spot = CurrentSpot(e, add.Id == "start");
             _dropDone = true;
             RemoveGap();
-            InsertItem(add.Id, to);
+            if (add.Id == "start") PlaceStart(spot);
+            else InsertItem(add.Id, spot.Index);
             return;
         }
         // Files, folders and shortcuts dropped on the dock get pinned.
@@ -420,6 +460,25 @@ public sealed partial class DockWindow
     }
 
     // ───────────────────────── The gap ─────────────────────────
+
+    /// <summary>A place on the dock: before the bar's item number Index, or among the app icons after that many.</summary>
+    readonly record struct DropSpot(bool InApps, int Index);
+
+    /// <summary>The place the gap shows, or the one under the pointer if it isn't open.</summary>
+    DropSpot CurrentSpot(DragEventArgs e, bool start) =>
+        _gapIndex >= 0 && _gap.Parent != null ? new(_gap.Parent == _apps, _gapIndex) : SpotAt(e.GetPosition(_root).X, start);
+
+    /// <summary>Only Start can go among the app icons; to anything else the apps are one block.</summary>
+    DropSpot SpotAt(double x, bool start)
+    {
+        if (start && _apps != null && _appsGroup is { Visibility: Visibility.Visible } group)
+        {
+            double left = group.TranslatePoint(new Point(0, 0), _root).X;
+            if (x >= left && x <= left + group.ActualWidth)
+                return new(true, _apps.Children.OfType<Slot>().Count(s => s.App != null && s.TranslatePoint(new Point(s.ActualWidth / 2, 0), _root).X < x));
+        }
+        return new(false, TargetIndex(x));
+    }
 
     /// <summary>
     /// Where an item dropped at <paramref name="x"/> goes, counting only the other items, measured on the dock as
@@ -441,17 +500,19 @@ public sealed partial class DockWindow
         return n;
     }
 
-    void UpdateGap(DragEventArgs e)
+    void UpdateGap(DragEventArgs e, bool start)
     {
         Native.GetCursorPos(out var pt);
         if (FarFromBar(pt)) { RemoveGap(); return; }
-        PlaceGap(TargetIndex(e.GetPosition(_root).X), animate: true);
+        PlaceGap(SpotAt(e.GetPosition(_root).X, start), animate: true);
     }
 
-    void PlaceGap(int index, bool animate)
+    void PlaceGap(DropSpot spot, bool animate)
     {
-        if (_gapIndex == index && _gap.Parent != null) return;
-        if (_gap.Parent != null) _items.Children.Remove(_gap);
+        int index = spot.Index;
+        Panel panel = spot.InApps && _apps != null ? _apps : _items;
+        if (_gapIndex == index && _gap.Parent == panel) return;
+        (_gap.Parent as Panel)?.Children.Remove(_gap);
         _gapIndex = index;
         var s = Settings.Current;
         _gap.Height = s.IconSize;
@@ -462,15 +523,15 @@ public sealed partial class DockWindow
         _gap.SetResourceReference(Border.BorderBrushProperty, "Accent");
         _gap.SetResourceReference(Border.BackgroundProperty, "AccentSoft");
         _gap.Opacity = 0.55;
-        // Children index: count the other items up to the target, skipping the lifted tile.
-        int seen = 0, at = _items.Children.Count;
-        for (int i = 0; i < _items.Children.Count; i++)
+        // Children index: count the other items up to the target, skipping the lifted tile (and, among the apps, Start).
+        int seen = 0, at = panel.Children.Count;
+        for (int i = 0; i < panel.Children.Count; i++)
         {
-            if (_items.Children[i] == _dragSlot) continue;
+            if (panel.Children[i] == _dragSlot || (panel == _apps && panel.Children[i] is Slot { App: null })) continue;
             if (seen == index) { at = i; break; }
             seen++;
         }
-        _items.Children.Insert(at, _gap);
+        panel.Children.Insert(at, _gap);
         double width = Math.Max(12, _gapWidth);
         if (animate) _gap.BeginAnimation(WidthProperty, new DoubleAnimation(0, width, TimeSpan.FromMilliseconds(120)) { EasingFunction = new QuadraticEase() });
         else { _gap.BeginAnimation(WidthProperty, null); _gap.Width = width; }
@@ -478,7 +539,7 @@ public sealed partial class DockWindow
 
     void RemoveGap()
     {
-        if (_gap.Parent != null) _items.Children.Remove(_gap);
+        (_gap.Parent as Panel)?.Children.Remove(_gap);
         _gapIndex = -1;
     }
 
